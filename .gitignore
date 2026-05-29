@@ -1,0 +1,6 @@
+Fundus
+model_out
+pretrained_ckpt
+test_log*
+__pycache__
+.vscode

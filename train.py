@@ -5,18 +5,18 @@ import numpy as np
 import torch
 import torch.backends.cudnn as cudnn
 from networks.vision_transformer import SwinUnet as ViT_seg
-from trainer import trainer_synapse
+from trainer import trainer_fundus
 from config import get_config
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--root_path', type=str,
-                    default='../data/Synapse/train_npz', help='root dir for data')
+                    default='./Fundus', help='root dir for data')
 parser.add_argument('--dataset', type=str,
-                    default='Synapse', help='experiment_name')
+                    default='Fundus', help='experiment_name')
 parser.add_argument('--list_dir', type=str,
-                    default='./lists/lists_Synapse', help='list dir')
+                    default='./lists/lists_Fundus', help='list dir')
 parser.add_argument('--num_classes', type=int,
-                    default=9, help='output channel of network')
+                    default=2, help='output channel of network')
 parser.add_argument('--output_dir', type=str, help='output dir')
 parser.add_argument('--max_iterations', type=int,
                     default=30000, help='maximum epoch number to train')
@@ -27,7 +27,7 @@ parser.add_argument('--batch_size', type=int,
 parser.add_argument('--n_gpu', type=int, default=1, help='total gpu')
 parser.add_argument('--deterministic', type=int, default=1,
                     help='whether use deterministic training')
-parser.add_argument('--base_lr', type=float, default=0.01,
+parser.add_argument('--base_lr', type=float, default=1e-5,
                     help='segmentation network learning rate')
 parser.add_argument('--img_size', type=int,
                     default=224, help='input patch size of network input')
@@ -55,7 +55,7 @@ parser.add_argument('--tag', help='tag of experiment')
 parser.add_argument('--eval', action='store_true', help='Perform evaluation only')
 parser.add_argument('--throughput', action='store_true', help='Test throughput only')
 # parser.add_argument("--dataset_name", default="datasets")
-parser.add_argument("--n_class", default=4, type=int)
+parser.add_argument("--n_class", default=2, type=int)
 parser.add_argument("--num_workers", default=8, type=int)
 parser.add_argument("--eval_interval", default=1, type=int)
 
@@ -79,12 +79,23 @@ if __name__ == "__main__":
 
     dataset_name = args.dataset
     dataset_config = {
-        args.dataset: {
+        'Synapse': {
             'root_path': args.root_path,
-            'list_dir': f'./lists/{args.dataset}',
+            'list_dir': './lists/lists_Synapse',
+            'num_classes': 9,
+        },
+        'Fundus': {
+            'root_path': args.root_path,
+            'list_dir': './lists/lists_Fundus', 
             'num_classes': args.n_class,
         },
     }
+    if dataset_name not in dataset_config:
+        dataset_config[dataset_name] = {
+            'root_path': args.root_path,
+            'list_dir': args.list_dir,
+            'num_classes': args.n_class,
+        }
 
     if args.batch_size != 24 and args.batch_size % 6 == 0:
         args.base_lr *= args.batch_size / 24
@@ -97,8 +108,4 @@ if __name__ == "__main__":
     net = ViT_seg(config, img_size=args.img_size, num_classes=args.num_classes).cuda()
     net.load_from(config)
 
-    # trainer = {'Synapse': trainer_synapse}
-    trainer_synapse(args, net, args.output_dir)
-
-
-# python train.py --output_dir ./model_out/datasets --dataset datasets --img_size 224 --batch_size 32 --cfg configs/swin_tiny_patch4_window7_224_lite.yaml --root_path /media/aicvi/11111bdb-a0c7-4342-9791-36af7eb70fc0/NNUNET_OUTPUT/nnunet_preprocessed/Dataset001_mm/nnUNetPlans_2d_split
+    trainer_fundus(args, net, args.output_dir)

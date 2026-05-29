@@ -15,8 +15,8 @@ from tqdm import tqdm
 from utils import DiceLoss
 
 
-def trainer_synapse(args, model, snapshot_path):
-    from datasets.dataset_synapse import Synapse_dataset, RandomGenerator
+def trainer_fundus(args, model, snapshot_path):
+    from datasets.dataset_fundus import FundusDataset, RandomGenerator, ValGenerator
     logging.basicConfig(filename=snapshot_path + "/log.txt", level=logging.INFO,
                         format='[%(asctime)s.%(msecs)03d] %(message)s', datefmt='%H:%M:%S')
     logging.getLogger().addHandler(logging.StreamHandler(sys.stdout))
@@ -25,13 +25,14 @@ def trainer_synapse(args, model, snapshot_path):
     num_classes = args.num_classes
     batch_size = args.batch_size * args.n_gpu
     # max_iterations = args.max_iterations
-    db_train = Synapse_dataset(base_dir=args.root_path, list_dir=args.list_dir, split="train",
-                               transform=transforms.Compose(
-                                   [RandomGenerator(output_size=[args.img_size, args.img_size])]))
-    db_val = Synapse_dataset(base_dir=args.root_path, list_dir=args.list_dir, split="val",
+    db_train = FundusDataset(base_dir=args.root_path, split="train",
                              transform=transforms.Compose(
                                  [RandomGenerator(output_size=[args.img_size, args.img_size])]))
+    db_val = FundusDataset(base_dir=args.root_path, split="val",
+                           transform=transforms.Compose(
+                               [ValGenerator(output_size=[args.img_size, args.img_size])]))   
     print("The length of train set is: {}".format(len(db_train)))
+    print("The length of val set is: {}".format(len(db_val)))
 
     def worker_init_fn(worker_id):
         random.seed(args.seed + worker_id)
@@ -39,15 +40,16 @@ def trainer_synapse(args, model, snapshot_path):
     train_loader = DataLoader(db_train, batch_size=batch_size, shuffle=True, num_workers=args.num_workers,
                               pin_memory=True,
                               worker_init_fn=worker_init_fn)
-    val_loader = DataLoader(db_train, batch_size=batch_size, shuffle=False, num_workers=args.num_workers,
+    val_loader = DataLoader(db_val, batch_size=batch_size, shuffle=False, num_workers=args.num_workers,
                             pin_memory=True,
                             worker_init_fn=worker_init_fn)
     if args.n_gpu > 1:
         model = nn.DataParallel(model)
     model.train()
-    ce_loss = CrossEntropyLoss()
+    weight = torch.FloatTensor([1.0, 15.0]).cuda()
+    ce_loss = CrossEntropyLoss(weight=weight)
     dice_loss = DiceLoss(num_classes)
-    optimizer = optim.SGD(model.parameters(), lr=base_lr, momentum=0.9, weight_decay=0.0001)
+    optimizer = optim.AdamW(model.parameters(), lr=args.base_lr, weight_decay=0.05)
     writer = SummaryWriter(snapshot_path + '/log')
     iter_num = 0
     max_epoch = args.max_epochs
